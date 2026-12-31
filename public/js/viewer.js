@@ -934,7 +934,14 @@ async function main() {
   gl.vertexAttribIPointer(a_index, 1, gl.INT, false, 0, 0);
   gl.vertexAttribDivisor(a_index, 1);
 
+  // The splats are redrawn only when the picture can have changed: the camera
+  // moved, the worker sent new data or a new sort, or the canvas was resized
+  // (which clears it). Standing still then costs the GPU almost nothing.
+  let needsDraw = true;
+  let lastDrawnView = null;
+
   const resize = () => {
+    needsDraw = true;
     gl.uniform2fv(u_focal, new Float32Array([camera.fx, camera.fy]));
 
     projectionMatrix = getProjectionMatrix(
@@ -946,14 +953,18 @@ async function main() {
 
     gl.uniform2fv(u_viewport, new Float32Array([innerWidth, innerHeight]));
 
-    gl.canvas.width = Math.round(innerWidth / downsample);
-    gl.canvas.height = Math.round(innerHeight / downsample);
+    // Draw at the size the canvas is shown at, not the size of the whole window:
+    // outside fullscreen the viewer box is much smaller than the window, so most of
+    // those pixels were only shrunk away again, and the GPU's work grows with them.
+    gl.canvas.width = Math.round((canvas.clientWidth || innerWidth) / downsample);
+    gl.canvas.height = Math.round((canvas.clientHeight || innerHeight) / downsample);
     gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
 
     gl.uniformMatrix4fv(u_projection, false, projectionMatrix);
   };
 
   window.addEventListener("resize", resize);
+  new ResizeObserver(resize).observe(canvas); // viewer box resized, e.g. fullscreen
   resize();
 
   worker.onmessage = (e) => {
@@ -991,11 +1002,13 @@ async function main() {
       );
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, texture);
+      needsDraw = true;
     } else if (e.data.depthIndex) {
       const { depthIndex, viewProj } = e.data;
       gl.bindBuffer(gl.ARRAY_BUFFER, indexBuffer);
       gl.bufferData(gl.ARRAY_BUFFER, depthIndex, gl.DYNAMIC_DRAW);
       vertexCount = e.data.vertexCount;
+      needsDraw = true;
     }
   };
 
@@ -1008,7 +1021,18 @@ async function main() {
   let currentCameraIndex = 0;
 
   window.canvasActive = false; // global variable to track if canvas is active
-  let pPressedWhileActive = false;
+
+  // Movement keys must not reach the 3D view while the visitor types in a text field.
+  const isTextField = (el) =>
+    el instanceof HTMLElement &&
+    (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName));
+
+  // Pressing the 3D view should take focus away from the chat box. The canvas's
+  // mousedown handler calls preventDefault(), which otherwise keeps the chat box
+  // focused, so movement keys would also type into it.
+  document.getElementById("viewer-display").addEventListener("pointerdown", () => {
+    if (isTextField(document.activeElement)) document.activeElement.blur();
+  });
 
   document.getElementById("viewer-display").addEventListener("click", () => {
     if (!canvasActive) {
@@ -1028,12 +1052,11 @@ async function main() {
 
   window.addEventListener("keydown", (e) => {
     //IF THE CANVAS IS NOT FOCUSED, DO NOT ALLOW KEYBOARD INPUT
-    if (!canvasActive) return;
+    if (!canvasActive || isTextField(e.target)) return;
 
     // Always track "P" key
     if (e.code === "KeyP") {
       carousel = !carousel; // Toggle carousel on P press
-      pPressedWhileActive = true; // Mark that P was pressed
       return;
     }
 
@@ -1064,7 +1087,6 @@ async function main() {
     } else if (e.code === "KeyP") {
       carousel = true;
       camid.innerText = "";
-      pPressedWhileActive = true;
     }
   });
 
@@ -1074,14 +1096,10 @@ async function main() {
     }
     activeKeys = activeKeys.filter((k) => k !== e.code);
   });
+  // Switching windows means keyup events go elsewhere: release every held key so
+  // the camera doesn't keep moving. ("P" isn't held; it toggles `carousel`.)
   window.addEventListener("blur", () => {
-    if (!pPressedWhileActive) {
-      activeKeys = activeKeys.filter((k) => k !== e.code);
-    } else {
-      activeKeys.forEach((key) => {
-        if (key !== "KeyP") activeKeys.delete(key);
-      });
-    }
+    activeKeys = [];
   });
 
   // MOUSE SCROLL WHEEL
@@ -1279,6 +1297,7 @@ async function main() {
 
   let lastFrame = 0;
   let avgFps = 0;
+  let drewLastFrame = false;
   let start = 0;
 
   window.addEventListener("gamepadconnected", (e) => {
@@ -1471,14 +1490,27 @@ async function main() {
     const viewProj = multiply4(projectionMatrix, actualViewMatrix);
     worker.postMessage({ view: viewProj });
 
-    const currentFps = 1000 / (now - lastFrame) || 0;
-    avgFps = avgFps * 0.9 + currentFps * 0.1;
+    const viewChanged =
+      !lastDrawnView || actualViewMatrix.some((v, i) => v !== lastDrawnView[i]);
+    const drawing = vertexCount > 0 && (needsDraw || viewChanged);
+
+    // Time only back-to-back drawn frames, so the counter shows how fast the 3D
+    // view renders, not the screen's refresh rate while standing still.
+    if (drawing && drewLastFrame) {
+      const currentFps = 1000 / (now - lastFrame) || 0;
+      avgFps = avgFps * 0.9 + currentFps * 0.1;
+    }
+    drewLastFrame = drawing;
 
     if (vertexCount > 0) {
       document.getElementById("spinner").style.display = "none";
-      gl.uniformMatrix4fv(u_view, false, actualViewMatrix);
-      gl.clear(gl.COLOR_BUFFER_BIT);
-      gl.drawArraysInstanced(gl.TRIANGLE_FAN, 0, 4, vertexCount);
+      if (drawing) {
+        gl.uniformMatrix4fv(u_view, false, actualViewMatrix);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.drawArraysInstanced(gl.TRIANGLE_FAN, 0, 4, vertexCount);
+        lastDrawnView = actualViewMatrix;
+        needsDraw = false;
+      }
     } else {
       gl.clear(gl.COLOR_BUFFER_BIT);
       document.getElementById("spinner").style.display = "";
@@ -1493,7 +1525,7 @@ async function main() {
     }
 
     // Display FPS next to Camera ID
-    fps.innerText = Math.round(avgFps) + " fps";
+    fps.innerText = (avgFps ? Math.round(avgFps) : "–") + " fps";
     if (!isNaN(currentCameraIndex)) {
       camid.innerText = "Cam " + currentCameraIndex + " | " + fps.innerText;
     } else {
