@@ -70,7 +70,7 @@ npx wrangler deploy
 ```
 `CHAT_API_URL` at the top of `public/js/chat-manager.js` must match the `workers.dev` URL that `wrangler deploy` prints, followed by `/chat` (update it if you deploy your own copy). The pages allowed to call the Worker are listed in `ALLOWED_ORIGINS` in `worker/src/index.js`.
 
-(The original ConUHacks version ran on a Node.js server calling Hugging Face's Inference API, which has since been retired. That code is in the git history at commit `f50eb67`.)
+(The original ConUHacks version ran on a Node.js server calling Hugging Face's Inference API, which has since been retired. That code is in the git history at commit `f50eb67`)
 
 ## Acknowledgements
 
