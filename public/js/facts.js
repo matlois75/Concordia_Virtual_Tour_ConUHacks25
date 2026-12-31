@@ -123,6 +123,13 @@ class FactDisplay {
 
     setTimeout(() => this.showFact(), 5000);
     setInterval(() => this.showFact(), 15000);
+
+    // Clicking a fact opens the chat with Sting.
+    this.overlay.addEventListener("click", () => {
+      const stingTab = document.querySelector('.tab-button[data-tab="chat"]');
+      if (stingTab) stingTab.click();
+    });
+    this.overlay.style.cursor = "pointer";
   }
 
   selectFact() {
