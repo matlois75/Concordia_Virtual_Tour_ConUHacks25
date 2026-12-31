@@ -2,6 +2,17 @@ let gl = null;
 let worker;
 const modelCache = new Map();
 
+// main() streams this model on page load. The room manager asks for the same
+// model right away, so it waits for this download instead of starting a second one.
+const INITIAL_MODEL_URL = new URL(
+  "assets/models/library-2nd.splat",
+  location.href
+).href;
+let resolveInitialModel;
+const initialModelReady = new Promise((resolve) => {
+  resolveInitialModel = resolve;
+});
+
 // Popup control logic
 function initializePopupControls() {
   const popup = document.getElementById("controls-popup");
@@ -812,7 +823,7 @@ async function main() {
     viewMatrix = JSON.parse(decodeURIComponent(location.hash.slice(1)));
     carousel = false;
   } catch (err) {}
-  const url = new URL("../assets/models/library-2nd.splat", location.href);
+  const url = INITIAL_MODEL_URL;
   const req = await fetch(url, {
     mode: "cors",
     credentials: "omit",
@@ -827,10 +838,19 @@ async function main() {
 
   const rowLength = 3 * 4 + 3 * 4 + 4 + 4;
   const reader = req.body.getReader();
-  let splatData = new Uint8Array(req.headers.get("content-length"));
+  // Content-Length can be missing (chunked response) or smaller than the data
+  // (compressed response), so the read loop below grows this buffer if needed.
+  // Capacity is kept a whole number of rows: the worker reads the buffer as a
+  // Float32Array, which throws if its byte length is not a multiple of 4.
+  const roundUpToRow = (n) => Math.ceil(n / rowLength) * rowLength;
+  const contentLength = Number(req.headers.get("content-length")) || 0;
+  let splatData = new Uint8Array(roundUpToRow(contentLength));
 
+  // All of our models are large, so assume a large scene if the size is unknown.
   const downsample =
-    splatData.length / rowLength > 500000 ? 1 : 1 / devicePixelRatio;
+    !contentLength || splatData.length / rowLength > 500000
+      ? 1
+      : 1 / devicePixelRatio;
   // console.log(splatData.length / rowLength, downsample);
 
   worker = new Worker(
@@ -1557,6 +1577,13 @@ async function main() {
     const { done, value } = await reader.read();
     if (done || stopLoading) break;
 
+    if (bytesRead + value.length > splatData.length) {
+      const grown = new Uint8Array(
+        roundUpToRow(Math.max(splatData.length * 2, bytesRead + value.length))
+      );
+      grown.set(splatData.subarray(0, bytesRead));
+      splatData = grown;
+    }
     splatData.set(value, bytesRead);
     bytesRead += value.length;
 
@@ -1571,6 +1598,8 @@ async function main() {
     }
   }
   if (!stopLoading) {
+    // Drop spare capacity left from growing the buffer (also lets the progress bar reach 100%).
+    if (splatData.length !== bytesRead) splatData = splatData.slice(0, bytesRead);
     if (isPly(splatData)) {
       // ply file magic header means it should be handled differently
       worker.postMessage({ ply: splatData.buffer, save: false });
@@ -1581,9 +1610,11 @@ async function main() {
       });
     }
   }
+  resolveInitialModel(stopLoading ? null : splatData.buffer);
 }
 
 main().catch((err) => {
+  resolveInitialModel(null);
   document.getElementById("spinner").style.display = "none";
   document.getElementById("message").innerText = err.toString();
 });
@@ -1593,6 +1624,17 @@ window.loadNewModel = async function (modelUrl, gl) {
 
   try {
     if (!modelUrl) throw new Error("Model URL is missing.");
+    modelUrl = new URL(modelUrl, location.href).href;
+
+    // main() is already streaming this model into the viewer: wait for that
+    // download and keep it, rather than downloading the same file again.
+    if (modelUrl === INITIAL_MODEL_URL && !modelCache.has(modelUrl)) {
+      const initialData = await initialModelReady;
+      if (initialData) {
+        modelCache.set(modelUrl, initialData);
+        return;
+      }
+    }
 
     // Check cache first
     if (modelCache.has(modelUrl)) {

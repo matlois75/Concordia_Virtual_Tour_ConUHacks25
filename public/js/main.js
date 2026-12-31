@@ -27,32 +27,32 @@ class RoomManager {
     this.rooms = {
       "library-second-floor": {
         name: "Webster Library Second Floor",
-        modelUrl: "/assets/models/library-2nd.splat",
+        modelUrl: "assets/models/library-2nd.splat",
         description: "Quiet study area with a view of the city",
         features: [
           "Silent Rooms",
           "Computer workstations",
           "Printing Stations",
         ],
-        picture: "/assets/library-2ndF-picture.jpg",
+        picture: "assets/library-2ndF-picture.jpg",
       },
       "library-lobby": {
         name: "Webster Library Lobby",
-        modelUrl: "/assets/models/library-lobby.splat",
+        modelUrl: "assets/models/library-lobby.splat",
         description: "A spacious study area with extensive resources",
         features: [
           "Silent study zones",
           "Group study rooms",
           "Digital resources",
         ],
-        picture: "/assets/library-picture.jpg",
+        picture: "assets/library-picture.jpg",
       },
       "lecture-hall": {
         name: "Hall Building Entrance",
-        modelUrl: "/assets/models/hall2.splat",
+        modelUrl: "assets/models/hall2.splat",
         description: "Modern building with multimedia capabilities",
         features: ["12 floors", "Advanced AV system", "Wheelchair accessible"],
-        picture: "/assets/hall-building-picture.jpg",
+        picture: "assets/hall-building-picture.jpg",
       },
     };
     this.initializeEventListeners();
