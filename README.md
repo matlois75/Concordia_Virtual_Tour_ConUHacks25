@@ -29,7 +29,7 @@
 </table>
 
 ## Overview
-Currently, Concordia's [virtual tour webpage](https://www.concordia.ca/admissions/visit/virtual-tours/sgw-academic-buildings-learning-spaces.html) is limited, featuring only a single, fixed 360-degree image. We present **Concordia Virtual Tour++**, a fully interactive web app that lets users explore and navigate freely across the campus, using 3D Gaussian Splatting. You can find it at [matlois75.github.io/Concordia_Virtual_Tour_ConUHacks25](https://matlois75.github.io/Concordia_Virtual_Tour_ConUHacks25/). The hackathon version also had an AI chatbot (see [AI Chatbot](#ai-chatbot) below).
+Currently, Concordia's [virtual tour webpage](https://www.concordia.ca/admissions/visit/virtual-tours/sgw-academic-buildings-learning-spaces.html) is limited, featuring only a single, fixed 360-degree image. We present **Concordia Virtual Tour++**, a fully interactive web app that lets users explore and navigate freely across the campus, using 3D Gaussian Splatting. You can find it at [matlois75.github.io/Concordia_Virtual_Tour_ConUHacks25](https://matlois75.github.io/Concordia_Virtual_Tour_ConUHacks25/). It also has Sting, an AI chatbot that answers questions about Concordia and the space you're viewing (see [AI Chatbot](#ai-chatbot) below).
 
 ## Before vs. After
 Concordia's current virtual tour is static, while **Virtual Tour++** allows for free movement.
@@ -60,7 +60,17 @@ Every push to `main` publishes `public/` to GitHub Pages through [.github/workfl
 Image capture -> COLMAP -> Train -> Get 3D model -> Plug into WebGL Viewer -> Implement controls -> Implement collision detection
 
 ### AI Chatbot:
-The ConUHacks version included Sting, a chatbot that answered questions about Concordia and the current scene. It ran on a small Node.js server that called Hugging Face's Inference API. That API endpoint has since been retired and the site is now hosted as static files with no server, so the chatbot has been removed. Its code is still in the git history (commit `f50eb67`).
+Sting runs on a [Cloudflare Worker](worker/) that sends each question, the recent conversation, and facts from `public/js/concordia-info.json` to a free Workers AI model (Llama 3.1 8B). On Cloudflare's free plan nothing can be billed: once the daily free AI allowance is used up, Sting says it's done for the day until the allowance resets at midnight UTC.
+
+The Worker is deployed by hand, not by the GitHub Pages workflow. After changing anything in `worker/` or `public/js/concordia-info.json`, redeploy it (needs Node.js 22.19 or newer and a free Cloudflare account, no card required):
+```sh
+cd worker
+npx wrangler login
+npx wrangler deploy
+```
+`CHAT_API_URL` at the top of `public/js/chat-manager.js` must match the `workers.dev` URL that `wrangler deploy` prints, followed by `/chat` (update it if you deploy your own copy). The pages allowed to call the Worker are listed in `ALLOWED_ORIGINS` in `worker/src/index.js`.
+
+(The original ConUHacks version ran on a Node.js server calling Hugging Face's Inference API, which has since been retired. That code is in the git history at commit `f50eb67`.)
 
 ## Acknowledgements
 

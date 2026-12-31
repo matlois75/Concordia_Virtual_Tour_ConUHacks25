@@ -1,0 +1,7 @@
+// Cloudflare Worker for the Sting chatbot. Deploy from this folder with: npx wrangler deploy
+{
+  "name": "concordia-tour-chat",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "ai": { "binding": "AI" }
+}
