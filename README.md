@@ -62,13 +62,13 @@ Image capture -> COLMAP -> Train -> Get 3D model -> Plug into WebGL Viewer -> Im
 ### AI Chatbot:
 Sting runs on a [Cloudflare Worker](worker/) that sends each question, the recent conversation, and facts from `public/js/concordia-info.json` to a free Workers AI model (Llama 3.1 8B). On Cloudflare's free plan nothing can be billed: once the daily free AI allowance is used up, Sting says it's done for the day until the allowance resets at midnight UTC.
 
-To deploy the Worker (needs Node.js 22.19 or newer and a free Cloudflare account, no card required):
+The Worker is deployed by hand, not by the GitHub Pages workflow. After changing anything in `worker/` or `public/js/concordia-info.json`, redeploy it (needs Node.js 22.19 or newer and a free Cloudflare account, no card required):
 ```sh
 cd worker
 npx wrangler login
 npx wrangler deploy
 ```
-Then set `CHAT_API_URL` at the top of `public/js/chat-manager.js` to the printed `workers.dev` URL followed by `/chat`. The pages allowed to call the Worker are listed in `ALLOWED_ORIGINS` in `worker/src/index.js`.
+`CHAT_API_URL` at the top of `public/js/chat-manager.js` must match the `workers.dev` URL that `wrangler deploy` prints, followed by `/chat` (update it if you deploy your own copy). The pages allowed to call the Worker are listed in `ALLOWED_ORIGINS` in `worker/src/index.js`.
 
 (The original ConUHacks version ran on a Node.js server calling Hugging Face's Inference API, which has since been retired. That code is in the git history at commit `f50eb67`.)
 

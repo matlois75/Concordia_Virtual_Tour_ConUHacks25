@@ -1,6 +1,6 @@
 // Chat panel for Sting, the tour guide. Replies come from the Cloudflare Worker in
 // worker/ (it runs a free Workers AI model and holds the system prompt).
-const CHAT_API_URL = "https://concordia-tour-chat.REPLACE_ME.workers.dev/chat";
+const CHAT_API_URL = "https://concordia-tour-chat.mathys-loiselle-ab1.workers.dev/chat";
 const CHAT_HISTORY_SENT = 8; // most recent messages sent with each question
 
 const WELCOME_MESSAGE =

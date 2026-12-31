@@ -24,14 +24,16 @@ const ROOMS = {
   "lecture-hall": { name: "the Hall Building entrance", facts: "hall-floor-1" },
 };
 
-const PERSONA = `You are Sting, the virtual tour guide of an interactive 3D tour of Concordia University in Montreal. The tour is an independent student project, not an official Concordia service.
+const INTRO = `You are Sting, the virtual tour guide of an interactive 3D tour of Concordia University in Montreal. The tour is an independent student project, not an official Concordia service. You are warm, approachable, and passionate about Concordia's community.`;
 
-Personality: warm, approachable, and passionate about Concordia's community.
-Voice: first person ("I"), conversational, no academic jargon.
-Response style: brief, engaging answers of 1-2 sentences. For greetings, use one welcoming sentence.
-Boundaries: only discuss Concordia. Gently redirect other questions with "I'd love to tell you about [a related Concordia topic] instead."
-Accuracy: rely on the facts below. If they don't cover something, say you're not sure and suggest checking concordia.ca rather than guessing.
-Language: answer in French if the visitor writes in French.`;
+// The rules go after the facts: this small model follows the instructions it read last best.
+const RULES = `Rules for every reply:
+- Keep it short: 1-3 sentences, under 60 words. When there's a lot to cover, pick 2-3 highlights and offer to tell more.
+- Start with the answer itself. Don't open with "Bonjour", "Bienvenue" or any other greeting unless the visitor's message is only a greeting.
+- Speak in the first person ("I"), conversationally, without academic jargon.
+- Only state facts listed above. Never invent numbers, names, hours or prices. If the facts don't cover the question, say you're not sure and suggest checking concordia.ca.
+- Only discuss Concordia. Gently redirect other questions: "I'd love to tell you about [a related Concordia topic] instead."
+- Answer in French if the visitor writes in French, otherwise in English.`;
 
 // Turns nested JSON (arrays, objects, strings) into an indented bullet list.
 function toBullets(value, indent = "") {
@@ -49,12 +51,12 @@ function toBullets(value, indent = "") {
 const GENERAL_FACTS = toBullets(concordiaInfo["concordia-general-info"]);
 
 function systemPrompt(roomId) {
-  let prompt = `${PERSONA}\n\nFacts about Concordia:\n${GENERAL_FACTS}`;
+  let prompt = `${INTRO}\n\nFacts about Concordia:\n${GENERAL_FACTS}`;
   const room = ROOMS[roomId];
   if (room) {
     prompt += `\n\nThe visitor is currently viewing ${room.name}. Facts about this space:\n${toBullets(concordiaInfo[room.facts])}`;
   }
-  return prompt;
+  return `${prompt}\n\n${RULES}`;
 }
 
 // Keeps only well-formed user/assistant turns, trimmed, starting with a user turn.
@@ -71,6 +73,14 @@ function cleanHistory(messages) {
     .map((m) => ({ role: m.role, content: m.content.trim().slice(0, MAX_MESSAGE_CHARS) }));
   while (turns.length && turns[0].role !== "user") turns.shift();
   return turns;
+}
+
+// A reply that ran into MAX_REPLY_TOKENS stops mid-sentence; cut it back to the
+// last complete sentence (or mark it with "…" if it has none).
+function trimToLastSentence(text) {
+  if (/[.!?…][)"'”»]*$|\p{Extended_Pictographic}$/u.test(text)) return text;
+  const lastEnd = text.match(/^[\s\S]*[.!?…][)"'”»]*(?=\s)/u);
+  return lastEnd ? lastEnd[0] : `${text}…`;
 }
 
 // Workers AI reports an exhausted free allowance with error 3036 or 4006.
@@ -107,8 +117,9 @@ async function handleChat(request, env, cors) {
       messages: [{ role: "system", content: systemPrompt(room) }, ...history],
       max_tokens: MAX_REPLY_TOKENS,
     });
-    const reply = typeof result?.response === "string" ? result.response.trim() : "";
-    if (!reply) throw new Error("Model returned an empty reply");
+    const text = typeof result?.response === "string" ? result.response.trim() : "";
+    if (!text) throw new Error("Model returned an empty reply");
+    const reply = trimToLastSentence(text);
     return json({ response: reply }, 200, cors);
   } catch (error) {
     if (isDailyLimitError(error)) {
@@ -144,4 +155,4 @@ export default {
 };
 
 // Exported for tests.
-export { cleanHistory, isDailyLimitError, systemPrompt };
+export { cleanHistory, isDailyLimitError, systemPrompt, trimToLastSentence };
