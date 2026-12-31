@@ -60,7 +60,7 @@ Every push to `main` publishes `public/` to GitHub Pages through [.github/workfl
 Image capture -> COLMAP -> Train -> Get 3D model -> Plug into WebGL Viewer -> Implement controls -> Implement collision detection
 
 ### AI Chatbot:
-Sting runs on a [Cloudflare Worker](worker/) that sends each question, the recent conversation, and facts from `public/js/concordia-info.json` to a free Workers AI model (Llama 3.1 8B). On Cloudflare's free plan nothing can be billed: once the daily free AI allowance is used up, Sting says it's done for the day until the allowance resets at midnight UTC.
+Sting runs on a [Cloudflare Worker](worker/) that sends each question, the recent conversation, and facts from `public/js/concordia-info.json` to a Workers AI model (Google Gemma 4 26B). On Cloudflare's free plan nothing can be billed: once the daily free AI allowance is used up, Sting says it's done for the day until the allowance resets at midnight UTC.
 
 The Worker is deployed by hand, not by the GitHub Pages workflow. After changing anything in `worker/` or `public/js/concordia-info.json`, redeploy it (needs Node.js 22.19 or newer and a free Cloudflare account, no card required):
 ```sh

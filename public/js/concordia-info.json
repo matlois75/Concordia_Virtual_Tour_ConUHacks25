@@ -27,7 +27,7 @@
             "ev-building": [
                 "Engineering, Computer Science, and Visual Arts building",
                 "Hosts labs, studios, and classrooms for various programs",
-                "Home to Le Gym, Concordia's main fitness center"
+                "Home to Le Gym, Concordia's main fitness center (room EV-S2-206, 1515 Ste-Catherine St. W.)"
             ],
             "gm-building": [
                 "Guy-Metro Building",
@@ -41,6 +41,7 @@
             ],
             "grey_nuns_building": [
                 "Grey Nuns Building",
+                "At 1190 Guy St. downtown; home to the Grey Nuns Residence for students",
                 "Hosts the School of Community and Public Affairs",
                 "Features classrooms, offices, and community engagement spaces"
             ]
@@ -100,8 +101,10 @@
         "faculties": [
             "Faculty of Arts and Science",
             "Faculty of Fine Arts",
-            "Faculty of Engineering and Computer Science",
-            "John Molson School of Business"
+            "Gina Cody School of Engineering and Computer Science",
+            "John Molson School of Business",
+            "School of Graduate Studies",
+            "School of Health"
         ],
         "student_services": [
             "Student Success Centre",
@@ -120,13 +123,43 @@
             "summer_semester": "May to August",
             "exam_period": "April and August",
             "reading_week": "February"
-        }
+        },
+        "students": [
+            "About 44,000 students in credit courses in 2025-26: roughly 35,600 undergraduate and 8,300 graduate",
+            "About one in five students is international",
+            "Another 4,600 or so learners take non-credit courses through Concordia Continuing Education"
+        ],
+        "getting_between_campuses": [
+            "A free Concordia shuttle bus runs between the campuses on weekdays and takes about 30 minutes",
+            "Downtown stop: in front of the Hall Building, 1455 De Maisonneuve Blvd. W.",
+            "Loyola stop: Loyola Chapel, 7137 Sherbrooke St. W.",
+            "The shuttle is for Concordia students, employees and alumni, who must show a Concordia ID card; visitors can take STM public transit instead",
+            "Shuttle schedules are on concordia.ca"
+        ],
+        "residences": [
+            "Grey Nuns Residence, in the Grey Nuns Building downtown",
+            "Hingston Hall and the Jesuit Residence, on the Loyola Campus",
+            "CAMPUS1 MTL, a privately run downtown residence vetted by Concordia",
+            "Residence is especially popular with first-year students; Concordia also has a guide to renting in Montreal"
+        ],
+        "conuhacks": [
+            "ConUHacks is a 24-hour hackathon at Concordia, organized by HackConcordia, the university's student hacker collective",
+            "It calls itself Quebec's largest hackathon; teams of up to four students build software or hardware projects",
+            "The latest edition had over 1,000 participants",
+            "This virtual tour was built by students for ConUHacks 9"
+        ],
+        "applying": [
+            "Apply online: concordia.ca/admissions/apply-now.html",
+            "Undergraduate admissions: concordia.ca/admissions/undergraduate.html",
+            "Graduate admissions: concordia.ca/gradstudies/future-students.html",
+            "International applicants: concordia.ca/admissions/international.html"
+        ]
     },
     "hall-floor-1": [
         "The Hall Building was inaugurated in 1966 as part of Sir George Williams University, before it merged with Loyola College to form Concordia University.",
         "The iconic brutalist architecture of the Hall Building represents a significant period in Montreal's architectural history.",
         "LB Clarke Theatre, located on the first floor, hosts numerous student performances and university events throughout the year.",
-        "The Hall Building's first floor houses Le Gym, Concordia's main fitness center offering state-of-the-art equipment and facilities to students.",
+        "Le Gym, Concordia's main fitness center, is a short walk from the Hall Building, in the EV Building at 1515 Ste-Catherine St. W.",
         "The Welcome Center on the first floor serves as the primary information hub for visitors, prospective students, and campus tours.",
         "The Hall Building's first floor connects directly to the Guy-Concordia metro station through an underground tunnel, providing convenient access during Montreal winters.",
         "The massive windows on the first floor allow abundant natural light and offer views of the bustling downtown Montreal streetscape.",
