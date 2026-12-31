@@ -19,17 +19,23 @@ function initializePopupControls() {
   const closeButton = document.getElementById("close-popup");
   const showControlsBtn = document.getElementById("show-controls");
 
-  closeButton.addEventListener("click", () => {
-    console.log("Closing popup");
-    popup.classList.add("hidden");
-    showControlsBtn.classList.remove("hidden");
-  });
+  closeButton.addEventListener("click", hideControlsPopup);
 
   showControlsBtn.addEventListener("click", () => {
     console.log("Showing popup");
     popup.classList.remove("hidden");
     showControlsBtn.classList.add("hidden");
   });
+}
+
+// Hide the controls popup, leaving the "Show Controls" button to bring it back.
+function hideControlsPopup() {
+  const popup = document.getElementById("controls-popup");
+  const showControlsBtn = document.getElementById("show-controls");
+  if (popup && showControlsBtn && !popup.classList.contains("hidden")) {
+    popup.classList.add("hidden");
+    showControlsBtn.classList.remove("hidden");
+  }
 }
 
 // Show popup
@@ -480,15 +486,34 @@ function createWorker(self) {
     self.postMessage({ texdata, texwidth, texheight }, [texdata.buffer]);
   }
 
+  // Splats whose centre lies outside a widened copy of the view are left out of
+  // the draw list. The vertex shader would discard them anyway (it clips at 1.2x
+  // the view), but only after doing the work for every splat in the scene, which
+  // is most of the frame time on a laptop GPU. The 2x margin, plus a box of
+  // CULL_NEAR around the camera, keeps splats ready that come into view while
+  // the camera moves on before the next sort arrives.
+  const CULL_MARGIN = 2;
+  const CULL_NEAR = 0.5;
+  // Splats this transparent (alpha out of 255) are practically invisible, yet the
+  // GPU does the full work for each. Over a third of the Hall Building's splats
+  // are below it.
+  const MIN_ALPHA = 5;
+  let sizeList = new Int32Array(0);
+  let visibleList = new Uint32Array(0);
+
   function runSort(viewProj) {
     if (!buffer) return;
     const f_buffer = new Float32Array(buffer);
+    const u_buffer = new Uint8Array(buffer);
     if (lastVertexCount == vertexCount) {
       let dot =
         lastProj[2] * viewProj[2] +
         lastProj[6] * viewProj[6] +
         lastProj[10] * viewProj[10];
-      if (Math.abs(dot - 1) < 0.01) {
+      // The draw list depends on where the camera is, not just where it faces.
+      let moved = 0;
+      for (let i = 12; i < 16; i++) moved += Math.abs(lastProj[i] - viewProj[i]);
+      if (Math.abs(dot - 1) < 0.002 && moved < 0.05) {
         return;
       }
     } else {
@@ -499,15 +524,28 @@ function createWorker(self) {
     //console.time("sort");
     let maxDepth = -Infinity;
     let minDepth = Infinity;
-    let sizeList = new Int32Array(vertexCount);
+    if (sizeList.length < vertexCount) {
+      sizeList = new Int32Array(vertexCount);
+      visibleList = new Uint32Array(vertexCount);
+    }
+    const vp = viewProj;
+    let drawCount = 0;
     for (let i = 0; i < vertexCount; i++) {
-      let depth =
-        ((viewProj[2] * f_buffer[8 * i + 0] +
-          viewProj[6] * f_buffer[8 * i + 1] +
-          viewProj[10] * f_buffer[8 * i + 2]) *
-          4096) |
-        0;
-      sizeList[i] = depth;
+      if (u_buffer[32 * i + 27] < MIN_ALPHA) continue;
+      const x = f_buffer[8 * i + 0];
+      const y = f_buffer[8 * i + 1];
+      const z = f_buffer[8 * i + 2];
+      const w = vp[3] * x + vp[7] * y + vp[11] * z + vp[15];
+      if (w < -CULL_NEAR) continue;
+      const limit = CULL_MARGIN * Math.max(w, CULL_NEAR);
+      const cx = vp[0] * x + vp[4] * y + vp[8] * z + vp[12];
+      if (cx > limit || cx < -limit) continue;
+      const cy = vp[1] * x + vp[5] * y + vp[9] * z + vp[13];
+      if (cy > limit || cy < -limit) continue;
+
+      const depth = ((vp[2] * x + vp[6] * y + vp[10] * z) * 4096) | 0;
+      visibleList[drawCount] = i;
+      sizeList[drawCount++] = depth;
       if (depth > maxDepth) maxDepth = depth;
       if (depth < minDepth) minDepth = depth;
     }
@@ -515,21 +553,21 @@ function createWorker(self) {
     // This is a 16 bit single-pass counting sort
     let depthInv = (256 * 256 - 1) / (maxDepth - minDepth);
     let counts0 = new Uint32Array(256 * 256);
-    for (let i = 0; i < vertexCount; i++) {
+    for (let i = 0; i < drawCount; i++) {
       sizeList[i] = ((sizeList[i] - minDepth) * depthInv) | 0;
       counts0[sizeList[i]]++;
     }
     let starts0 = new Uint32Array(256 * 256);
     for (let i = 1; i < 256 * 256; i++)
       starts0[i] = starts0[i - 1] + counts0[i - 1];
-    depthIndex = new Uint32Array(vertexCount);
-    for (let i = 0; i < vertexCount; i++)
-      depthIndex[starts0[sizeList[i]]++] = i;
+    depthIndex = new Uint32Array(drawCount);
+    for (let i = 0; i < drawCount; i++)
+      depthIndex[starts0[sizeList[i]]++] = visibleList[i];
 
     // console.timeEnd("sort");
 
     lastProj = viewProj;
-    self.postMessage({ depthIndex, viewProj, vertexCount }, [
+    self.postMessage({ depthIndex, viewProj, vertexCount, drawCount }, [
       depthIndex.buffer,
     ]);
   }
@@ -1008,6 +1046,7 @@ async function main() {
       gl.bindBuffer(gl.ARRAY_BUFFER, indexBuffer);
       gl.bufferData(gl.ARRAY_BUFFER, depthIndex, gl.DYNAMIC_DRAW);
       vertexCount = e.data.vertexCount;
+      drawCount = e.data.drawCount;
       needsDraw = true;
     }
   };
@@ -1053,6 +1092,7 @@ async function main() {
   window.addEventListener("keydown", (e) => {
     //IF THE CANVAS IS NOT FOCUSED, DO NOT ALLOW KEYBOARD INPUT
     if (!canvasActive || isTextField(e.target)) return;
+    hideControlsPopup(); // the visitor has started moving
 
     // Always track "P" key
     if (e.code === "KeyP") {
@@ -1144,6 +1184,7 @@ async function main() {
   //   );
 
   let startX, startY, down;
+  canvas.addEventListener("pointerdown", hideControlsPopup); // dragging to look around
   canvas.addEventListener("mousedown", (e) => {
     carousel = false;
     e.preventDefault();
@@ -1293,7 +1334,8 @@ async function main() {
   );
 
   let jumpDelta = 0;
-  let vertexCount = 0;
+  let vertexCount = 0; // splats loaded so far
+  let drawCount = 0; // splats in the latest sorted draw list (those in view)
 
   let lastFrame = 0;
   let avgFps = 0;
@@ -1313,6 +1355,10 @@ async function main() {
   let leftGamepadTrigger, rightGamepadTrigger;
 
   const frame = (now) => {
+    // Move by elapsed time rather than a fixed step per frame, so walking and
+    // turning are as fast at 20 fps as at 60 fps. The numbers below are the
+    // distances for one 60 fps frame; k scales them to this frame's length.
+    const k = Math.min(now - lastFrame, 100) / (1000 / 60) || 1;
     let inv = invert4(viewMatrix);
     let shiftKey =
       activeKeys.includes("Shift") ||
@@ -1324,7 +1370,7 @@ async function main() {
       if (shiftKey) {
         // inv = translate4(inv, 0, -0.03, 0);
       } else {
-        inv = translate4(inv, 0, 0, 0.015);
+        inv = translate4(inv, 0, 0, 0.015 * k);
       }
     }
     if (activeKeys.includes("ArrowDown")) {
@@ -1332,30 +1378,30 @@ async function main() {
       if (shiftKey) {
         //inv = translate4(inv, 0, 0.03, 0);
       } else {
-        inv = translate4(inv, 0, 0, -0.015);
+        inv = translate4(inv, 0, 0, -0.015 * k);
       }
     }
-    if (activeKeys.includes("ArrowLeft")) inv = translate4(inv, -0.015, 0, 0);
+    if (activeKeys.includes("ArrowLeft")) inv = translate4(inv, -0.015 * k, 0, 0);
     //
-    if (activeKeys.includes("ArrowRight")) inv = translate4(inv, 0.015, 0, 0);
+    if (activeKeys.includes("ArrowRight")) inv = translate4(inv, 0.015 * k, 0, 0);
     // inv = rotate4(inv, 0.01, 0, 1, 0);
     //TURN CAMERA LEFT
-    if (activeKeys.includes("KeyA")) inv = rotate4(inv, -0.01, 0, 1, 0);
+    if (activeKeys.includes("KeyA")) inv = rotate4(inv, -0.01 * k, 0, 1, 0);
     //TURN CAMERA RIGHT
-    if (activeKeys.includes("KeyD")) inv = rotate4(inv, 0.01, 0, 1, 0);
+    if (activeKeys.includes("KeyD")) inv = rotate4(inv, 0.01 * k, 0, 1, 0);
     // if (activeKeys.includes("KeyQ")) inv = rotate4(inv, 0.01, 0, 0, 1);
     // if (activeKeys.includes("KeyE")) inv = rotate4(inv, -0.01, 0, 0, 1);
     //MOVE FORWARD
     if (activeKeys.includes("KeyW"))
-      inv = inv = inv = translate4(inv, 0, 0, 0.015);
+      inv = inv = inv = translate4(inv, 0, 0, 0.015 * k);
     //MOVE BACKWARDS
-    if (activeKeys.includes("KeyS")) inv = translate4(inv, 0, 0, -0.015);
+    if (activeKeys.includes("KeyS")) inv = translate4(inv, 0, 0, -0.015 * k);
 
     //MOVE FORWARD MOBILE FAST
     if (activeKeys.includes("BracketLeft"))
-      inv = inv = inv = translate4(inv, 0, 0, 0.03);
+      inv = inv = inv = translate4(inv, 0, 0, 0.03 * k);
     //MOVE BACKWARDS MOBILE FAST
-    if (activeKeys.includes("BracketRight")) inv = translate4(inv, 0, 0, -0.03);
+    if (activeKeys.includes("BracketRight")) inv = translate4(inv, 0, 0, -0.03 * k);
 
     const gamepads = navigator.getGamepads ? navigator.getGamepads() : [];
     let isJumping = activeKeys.includes("Space");
@@ -1363,8 +1409,8 @@ async function main() {
       if (!gamepad) continue;
 
       const axisThreshold = 0.1; // Threshold to detect when the axis is intentionally moved
-      const moveSpeed = 0.02;
-      const rotateSpeed = 0.02;
+      const moveSpeed = 0.02 * k;
+      const rotateSpeed = 0.02 * k;
 
       // Assuming the left stick controls translation (axes 0 and 1)
       if (Math.abs(gamepad.axes[0]) > axisThreshold) {
@@ -1477,9 +1523,9 @@ async function main() {
     }
 
     if (isJumping) {
-      jumpDelta = Math.min(1, jumpDelta + 0.05);
+      jumpDelta = Math.min(1, jumpDelta + 0.05 * k);
     } else {
-      jumpDelta = Math.max(0, jumpDelta - 0.05);
+      jumpDelta = Math.max(0, jumpDelta - 0.05 * k);
     }
 
     let inv2 = invert4(viewMatrix);
@@ -1507,7 +1553,7 @@ async function main() {
       if (drawing) {
         gl.uniformMatrix4fv(u_view, false, actualViewMatrix);
         gl.clear(gl.COLOR_BUFFER_BIT);
-        gl.drawArraysInstanced(gl.TRIANGLE_FAN, 0, 4, vertexCount);
+        gl.drawArraysInstanced(gl.TRIANGLE_FAN, 0, 4, drawCount);
         lastDrawnView = actualViewMatrix;
         needsDraw = false;
       }
