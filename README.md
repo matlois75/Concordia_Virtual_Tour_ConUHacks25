@@ -29,7 +29,7 @@
 </table>
 
 ## Overview
-Currently, Concordia's [virtual tour webpage](https://www.concordia.ca/admissions/visit/virtual-tours/sgw-academic-buildings-learning-spaces.html) is limited, featuring only a single, fixed 360-degree image. We present **Concordia Virtual Tour++**, a fully interactive web app that lets users explore and navigate freely across the campus, using 3D Gaussian Splatting. It also features a chatbot answering any questions related to Concordia or the scene you are currently in. You can find it at [concordia.design](https://concordia.design/).
+Currently, Concordia's [virtual tour webpage](https://www.concordia.ca/admissions/visit/virtual-tours/sgw-academic-buildings-learning-spaces.html) is limited, featuring only a single, fixed 360-degree image. We present **Concordia Virtual Tour++**, a fully interactive web app that lets users explore and navigate freely across the campus, using 3D Gaussian Splatting. You can find it at [matlois75.github.io/Concordia_Virtual_Tour_ConUHacks25](https://matlois75.github.io/Concordia_Virtual_Tour_ConUHacks25/). The hackathon version also had an AI chatbot (see [AI Chatbot](#ai-chatbot) below).
 
 ## Before vs. After
 Concordia's current virtual tour is static, while **Virtual Tour++** allows for free movement.
@@ -42,22 +42,17 @@ Concordia's current virtual tour is static, while **Virtual Tour++** allows for 
 
 **Live Demo:** [YouTube Video](https://youtu.be/A_DX9EN-Qm8?si=9cySosMlBfppZ0zA)
 
-## Installation
-
-### **Prerequisites**
-Ensure you have the following installed:
-- [Node.js](https://nodejs.org/)
-- npm (`npm` comes with Node.js)
-
-### **Clone the Repository**
+## Running Locally
+The site is static: everything it needs is in `public/`. Serve that folder with any local web server (opening `index.html` straight from disk won't load the 3D models). For example, with Python:
 ```sh
-git clone https://github.com/matlois75/ConUHacks_2025.git
-cd ConUHacks_2025
-npm install
+git clone https://github.com/matlois75/Concordia_Virtual_Tour_ConUHacks25.git
+cd Concordia_Virtual_Tour_ConUHacks25
+python -m http.server 8000 --directory public
 ```
+Then open http://localhost:8000.
 
-### **Running the Web App**
-Run `node index.js`
+## Deployment
+Every push to `main` publishes `public/` to GitHub Pages through [.github/workflows/pages.yml](.github/workflows/pages.yml).
 
 ## Workflow
 
@@ -65,13 +60,7 @@ Run `node index.js`
 Image capture -> COLMAP -> Train -> Get 3D model -> Plug into WebGL Viewer -> Implement controls -> Implement collision detection
 
 ### AI Chatbot:
-1) If another model is desired: Replace the HuggingFace model link with your new link (simply provide the link if using a model under 10MB in size)
-2) Generate your HuggingFace API key
-3) For local development: Create a .env file which should include:<br/>
-  &emsp;HUGGINGFACE_API_KEY=[your_key]<br/>
-  &emsp;PORT=3000<br/>
-For public deployment:<br/>
-  &emsp;Create HUGGINGFACE_API_KEY and PORT environment variables (PORT number may depend on deployment method)
+The ConUHacks version included Sting, a chatbot that answered questions about Concordia and the current scene. It ran on a small Node.js server that called Hugging Face's Inference API. That API endpoint has since been retired and the site is now hosted as static files with no server, so the chatbot has been removed. Its code is still in the git history (commit `f50eb67`).
 
 ## Acknowledgements
 

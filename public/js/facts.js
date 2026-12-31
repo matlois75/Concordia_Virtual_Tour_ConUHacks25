@@ -94,7 +94,7 @@ class FactDisplay {
 
   async fetchFacts() {
     try {
-      const response = await fetch("/js/concordia-info.json");
+      const response = await fetch("js/concordia-info.json");
       if (!response.ok)
         throw new Error(`HTTP error! status: ${response.status}`);
       this.infoCache = await response.json();
@@ -123,13 +123,6 @@ class FactDisplay {
 
     setTimeout(() => this.showFact(), 5000);
     setInterval(() => this.showFact(), 15000);
-
-    this.overlay.addEventListener("click", () => {
-      const stingTab = document.querySelector('.tab-button[data-tab="chat"]');
-      if (stingTab) stingTab.click();
-    });
-
-    this.overlay.style.cursor = "pointer";
   }
 
   selectFact() {
