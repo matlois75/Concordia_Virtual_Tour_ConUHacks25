@@ -210,9 +210,10 @@ class RoomManager {
   }
 }
 
-// Prevent arrow keys from scrolling the page (fixed syntax)
+// Prevent arrow keys from scrolling the page, but keep them working in text fields.
 window.addEventListener("keydown", (e) => {
-  if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) {
+  const inTextField = ["INPUT", "TEXTAREA"].includes(e.target.tagName);
+  if (!inTextField && ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) {
     e.preventDefault();
   }
 });

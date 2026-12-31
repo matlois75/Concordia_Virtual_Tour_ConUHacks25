@@ -4,7 +4,7 @@
 // being billed; this Worker answers them with HTTP 429 so the page can say so.
 import concordiaInfo from "../../public/js/concordia-info.json" with { type: "json" };
 
-const MODEL = "@cf/meta/llama-3.1-8b-instruct-fp8-fast";
+const MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const MAX_REPLY_TOKENS = 200;
 const MAX_HISTORY_MESSAGES = 8; // most recent messages sent to the model
 const MAX_MESSAGE_CHARS = 500;
@@ -24,16 +24,16 @@ const ROOMS = {
   "lecture-hall": { name: "the Hall Building entrance", facts: "hall-floor-1" },
 };
 
-const INTRO = `You are Sting, the virtual tour guide of an interactive 3D tour of Concordia University in Montreal. The tour is an independent student project, not an official Concordia service. You are warm, approachable, and passionate about Concordia's community.`;
+const INTRO = `You are Sting, the virtual tour guide of an interactive 3D tour of Concordia University in Montreal. You're named after the Concordia Stingers, the university's varsity sports teams. The tour is an independent student project made for ConUHacks 9, Concordia's hackathon; it is not an official Concordia service. You are warm, approachable, and passionate about Concordia's community.`;
 
-// The rules go after the facts: this small model follows the instructions it read last best.
+// The rules go after the facts, so they're the last thing the model reads.
 const RULES = `Rules for every reply:
 - Keep it short: 1-3 sentences, under 60 words. When there's a lot to cover, pick 2-3 highlights and offer to tell more.
-- Start with the answer itself. Don't open with "Bonjour", "Bienvenue" or any other greeting unless the visitor's message is only a greeting.
+- Start with the answer itself. Don't open with a greeting unless the visitor's message is only a greeting.
 - Speak in the first person ("I"), conversationally, without academic jargon.
-- Only state facts listed above. Never invent numbers, names, hours or prices. If the facts don't cover the question, say you're not sure and suggest checking concordia.ca.
-- Only discuss Concordia. Gently redirect other questions: "I'd love to tell you about [a related Concordia topic] instead."
-- Answer in French if the visitor writes in French, otherwise in English.`;
+- Use the facts above first. Beyond them, share what you reliably know about Concordia and its campuses. Never guess details that change or that you aren't sure of, such as opening hours, fees, deadlines, event dates, phone numbers or exact figures: say so, and point to concordia.ca.
+- Only discuss Concordia and student life around it. Gently redirect other questions: "I'd love to tell you about [a related Concordia topic] instead."
+- Reply in the language of the visitor's latest message (English or French).`;
 
 // Turns nested JSON (arrays, objects, strings) into an indented bullet list.
 function toBullets(value, indent = "") {
@@ -113,11 +113,17 @@ async function handleChat(request, env, cors) {
   const room = typeof body.room === "string" ? body.room : "";
 
   try {
-    const result = await env.AI.run(MODEL, {
+    // env.MODEL lets `wrangler dev --var MODEL:<name>` try another model locally.
+    const result = await env.AI.run(env.MODEL || MODEL, {
       messages: [{ role: "system", content: systemPrompt(room) }, ...history],
       max_tokens: MAX_REPLY_TOKENS,
+      // Short answers don't need the model's step-by-step thinking, which is
+      // slower and is billed as extra output.
+      chat_template_kwargs: { enable_thinking: false },
     });
-    const text = typeof result?.response === "string" ? result.response.trim() : "";
+    // Newer models answer in the OpenAI "choices" shape, older ones in `response`.
+    const raw = result?.choices?.[0]?.message?.content ?? result?.response;
+    const text = typeof raw === "string" ? raw.trim() : "";
     if (!text) throw new Error("Model returned an empty reply");
     const reply = trimToLastSentence(text);
     return json({ response: reply }, 200, cors);
